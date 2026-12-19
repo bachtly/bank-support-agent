@@ -1,180 +1,66 @@
-# agent-framework
+# bank-support-agent
 
-A reusable framework for developing and operating LLM agents in production:
-infra setup, dev loop, feedback loop, rollout and progressive autonomy.
+A customer support agent for a bank. It chats with a customer, finds the right
+procedure in the bank's documents, and uses the bank's tools to solve the request.
 
-> **Status: pre-alpha, under construction.** Nothing here is ready to use yet.
-> Everything below describes intent and planned structure, not working features.
+> **Status: not built yet.** This repo has no agent code or results so far.
+> This page describes what is being built.
 
-## What this is (and is not)
+The bank is fictional. It is called Rho-Bank and comes from a public benchmark, and
+its customers and accounts are made up. Do not use this agent with a real bank or
+real customer data.
 
-**This is not a library for building the agent loop.** It does not compete with
-LangGraph, CrewAI or similar tools. It has no opinion on how an agent reasons or
-calls tools.
+## What the agent does
 
-**It is everything around the agent:** how it is permitted to act, how it is
-observed, how it is evaluated, how changes are shipped, how it improves from its
-failures, and how much autonomy it is trusted with.
+In each conversation, the agent should:
 
-## Goal
+1. Understand what the customer wants.
+2. Check who they are before it looks at or changes their account.
+3. Search the bank's documents for the procedure that applies.
+4. Follow it, using tools to read records or make a change.
+5. Say no when the procedure does not allow the request, and offer a human agent
+   when it cannot help.
 
-- A reusable framework to start any new agent without rebuilding the same
-  production plumbing each time.
-- An exhibition of how a company progressively adopts an AI agent: from tightly
-  supervised to trusted for specific actions.
-- It deliberately does **not** end at full autonomy.
-- Cost-efficient, with good-enough accuracy.
+Typical requests are changing an email address, disputing a card payment, replacing a
+card, and opening or closing an account.
 
-## Principle
+For example, a customer wants to change the email on their account but cannot prove who
+they are. The right result is a transfer to a human, with the email unchanged. This is
+the first task the agent will be built to handle.
 
-100% accuracy is not feasible. Even humans make mistakes.
+## What it is tested on
 
-So the system does not depend on the model being right. It compensates by
-preventing errors or lowering their risk:
+The test is **τ-Knowledge**, the banking part of
+[τ²-bench](https://github.com/sierra-research/tau2-bench), where it is called
+`banking_knowledge`. It gives the agent what a new employee would get:
 
-| Layer       | Question it answers                         |
-|-------------|---------------------------------------------|
-| **Prevent** | Can this mistake be made impossible?        |
-| **Contain** | If it happens, how small is the damage?     |
-| **Detect**  | How fast do we know it happened?            |
-| **Recover** | How do we undo it and make the user whole?  |
+- a short customer service policy
+- about 700 bank documents to search
+- tools to look up customers, change accounts and transfer to a human. Some tools are
+  only mentioned in the documents, so the agent has to find them first.
 
-The aim is to minimise harm that reaches users, not to chase a benchmark score.
+There are 97 tasks. In each one, another AI model plays the customer. Most tasks
+are graded on whether the bank's records end up correct, and a few on whether the agent
+took the right action.
 
-## The four pillars
+It is a hard test. In the
+[τ-Knowledge paper](https://arxiv.org/abs/2603.04370) (March 2026), the best setup
+solved only about a quarter of the tasks on a single try. Newer models score higher, and
+the grading has been corrected since. Results for this agent will be added here
+once there are some, including the failures.
 
-All capabilities below are **planned**.
+## What could go wrong
 
-### 1. Live system
+The agent reads text from strangers and can change accounts, so the main risks are a
+customer talking their way past the identity check, the agent sharing private details,
+and the agent making the wrong change.
+[The threat model](docs/threat-model.md) covers these risks and what limits them.
 
-Robust, with observability.
+## What comes next
 
-- **Per-action permissions enforced in code:** each action is `auto`, `log`,
-  `approve` or `block`. Actions that need approval go to an approval queue.
-- **Deterministic control around the LLM:** code enforces the order of steps
-  (for example, verify identity before any write). The model does not decide that.
-- **Retry-safe write tools:** idempotency keys, capped retries and timeouts.
-- **Guardrails:** end-state checks that catch "false success", policy checks on
-  outputs, max-turn limits, an audit log, a kill switch per action and cost caps.
-  A human the customer can always reach.
-- **Observability:** OpenTelemetry tracing (Langfuse or Phoenix). Live metrics
-  such as verified resolution, wrong writes, latency and cost per successful task.
-
-### 2. Feedback loop
-
-How improvements happen.
-
-- **Failure triage:** for each failure, decide whether the task was wrong, the
-  grader was wrong, or the agent was wrong.
-- **Error analysis:** label traces and group them into failure types.
-- **Versioned golden set** that grows from real failures.
-- **LLM judge** calibrated against human labels.
-- **A written rule for when to act** on a failure type.
-
-How problems are noticed in the first place will be designed in a later phase.
-
-### 3. Rollout
-
-Ship new agents and features with confidence.
-
-- **Release manifest:** prompt, model snapshot, tools, policy, judge and eval set,
-  versioned together as one immutable unit.
-- **Risk tiers per change:** a typo fix and a new write tool do not go through
-  the same process.
-- **Offline eval gate per intent**, with repeated trials to account for
-  non-determinism.
-- **Shadow → canary → staged ramp**, controlled by flags.
-- **Automatic rollback** and a regular rollback drill. Drift checks on pinned models.
-
-### 4. Progressive autonomy
-
-- **Autonomy is granted per action type, not per agent.** An agent can be trusted
-  to look up an order long before it is trusted to issue a refund.
-- **Promotion is slow** and needs evidence.
-- **Demotion is fast** and automatic.
-- **Deliberately capped:** money-moving and irreversible actions keep a human.
-
-## Threat model
-
-The system assumes the model can be manipulated, not only mistaken. An attack is
-treated as one more cause of errors, handled by the same four layers and enforced
-in code. Security is a concern across all four pillars, not a fifth pillar.
-See [docs/threat-model.md](docs/threat-model.md) (planned).
-
-## First reference agent
-
-A customer-support agent for the retail domain of
-[τ²-Bench-Verified](https://github.com/amazon-agi/tau2-bench-verified), which is
-built on [τ²-Bench](https://github.com/sierra-research/tau2-bench).
-
-- Its job is to prove the framework, not to be a product.
-- τ² serves two roles: the **quality gate** and the **source of simulated traffic**.
-- It uses only public or synthetic data.
-
-## Planned structure
-
-```
-pyproject.toml            # uv workspace
-core/                     # agent-agnostic: release, eval, gates, rollout, guardrails, autonomy, tracing, feedback
-adapters/
-  tau2/                   # τ²-Bench as eval gate and traffic simulator
-  langfuse/               # tracing and eval backend
-  phoenix/                # alternative tracing and eval backend
-agents/retail-support/    # first reference agent
-  agent/                  # the agent itself
-  prompts/                # versioned prompts
-  policies/               # per-action permissions and output policies
-  tests/                  # unit and integration tests
-  release.yaml            # release manifest
-  evals/{golden/, datasets/, gate.yaml}   # golden set, eval data, gate thresholds
-deploy/                   # deployment config
-.github/workflows/        # reusable CI, called per agent
-docs/new-agent.md         # how to add a new agent
-docs/threat-model.md      # attack surfaces and the controls for each
-AGENTS.md                 # instructions for coding agents working in this repo
-```
-
-### How reuse works
-
-- One repo, with an installable `core` and agents next to it.
-- `core/` stays small: interfaces plus gate, release and rollout logic.
-- Each agent's prompts, golden set and gate settings live inside its own folder,
-  so every change to them is reviewed in a pull request.
-- A copyable template is extracted only when a second agent exists. Rule of three:
-  avoid premature abstraction.
-
-## Tech choices (planned)
-
-| Area          | Choice                                                         |
-|---------------|----------------------------------------------------------------|
-| Language      | Python                                                         |
-| LLM access    | A vendor LLM SDK used directly. No heavy agent framework.     |
-| Tracing       | OpenTelemetry GenAI conventions behind one mapping layer, since the spec is not stable yet |
-| Trace backend | Langfuse or Phoenix                                            |
-| Gates         | pytest-based                                                   |
-| Packaging     | uv workspace                                                   |
-
-## Out of scope for now
-
-- **Multi-party follow-ups**, for example coordinating with a courier or warehouse.
-- **Full autonomy.** Permanently, by design.
-- **A specific experiment budget.**
-- **How problems are noticed.** This is the next phase.
-
-## Research
-
-<!-- Written by the author: findings with curated references. -->
-
-## Roadmap
-
-- [ ] Repo set up and τ² baseline running
-- [ ] Live system components
-- [ ] Eval gate and release manifest
-- [ ] Feedback loop shown end to end once
-- [ ] Threat model and adversarial eval suite
-- [ ] Rollout, with a deliberate bad release caught and rolled back
-- [ ] Autonomy levels
-- [ ] Write-up
+1. Finish one task from start to end.
+2. Run more tasks, and publish the score, the cost and the reasons for failures.
+3. Release a first version that people can run and chat with.
 
 ## License
 
