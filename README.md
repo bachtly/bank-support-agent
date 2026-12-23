@@ -62,6 +62,56 @@ and the agent making the wrong change.
 2. Run more tasks, and publish the score, the cost and the reasons for failures.
 3. Release a first version that people can run and chat with.
 
+## Project layout
+
+```
+pyproject.toml              # product dependencies (LangChain v1 / LangGraph only)
+langgraph.json               # LangGraph app entry point
+src/bank_agent/               # the agent itself
+  graph.py                     # builds the LangChain v1 agent
+  context.py                   # model config, read from the environment
+  prompts/                      # the agent's own wrapper prompt
+  tools/                         # bank tools (empty; the benchmark supplies these for now)
+  retrieval/                     # document search (empty; the benchmark supplies this for now)
+  middleware/                    # future guardrails (empty)
+bench/                       # the τ²-bench harness, a separate project that
+                              # depends on bank-agent (see bench/pyproject.toml)
+  src/tau2_adapter/              # converts tau2 tools/messages to LangChain
+    agent.py
+    register.py                   # registers the agent under tau2's name
+evals/                        # offline eval sets and analysis
+tests/unit/                   # unit tests for bank_agent
+runs/                          # saved conversations and grader results (gitignored)
+```
+
+## Run task 004
+
+**Not yet working** — the tau2<->LangChain adapter in `bench/src/tau2_adapter/agent.py`
+isn't implemented yet, so this command will fail until that's done. The benchmark
+harness lives in its own project under `bench/`, with its own environment:
+
+```
+cd bench
+uv sync
+uv run python -c "
+import tau2_adapter.register  # registers bank_agent before tau2's CLI reads its choices
+from tau2.cli import main
+import sys
+sys.argv = [
+    'tau2', 'run',
+    '--domain', 'banking_knowledge',
+    '--agent', 'bank_agent',
+    '--retrieval-config', 'bm25',
+    '--task-ids', 'task_004',
+    '--save-to', 'task_004_run',
+]
+main()
+"
+```
+
+Results and the saved conversation go to `data/simulations/task_004_run/results.json`
+(tau2's own save location; see `src/tau2/cli.py` in sierra-research/tau2-bench v2.0.0).
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
