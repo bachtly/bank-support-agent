@@ -1,0 +1,40 @@
+[project]
+name = "bank-agent-bench"
+version = "0.0.1"
+description = "τ²-bench (banking_knowledge) harness for bank-agent."
+# tau2-bench v2.0.0 (pyproject.toml) declares >=3.12,<3.14, but its voice
+# code imports the stdlib `audioop` module, which was removed in Python
+# 3.13 (PEP 594) — `import tau2` fails on 3.13 (verified: ModuleNotFoundError
+# audioop). Pinning to 3.12 here until that's fixed upstream or we stop
+# importing tau2's voice-enabled submodules.
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "bank-agent",
+    # Pinned to the v2.0.0 tag (commit 989d3285ae669e49503324bdb9981bf14fccedeb).
+    # No PyPI release was found for this project at v2.0.0, so it is installed
+    # straight from the tag.
+    "tau2 @ git+https://github.com/sierra-research/tau2-bench@v2.0.0",
+    # tau2's "knowledge" extra (rank-bm25, openai) is needed for the
+    # banking_knowledge domain and its bm25 retrieval config.
+    # (sierra-research/tau2-bench pyproject.toml, [project.optional-dependencies].knowledge)
+    "rank-bm25>=0.2.2",
+    "openai>=1.0.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tau2_adapter"]
+
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[tool.uv.sources]
+bank-agent = { path = "..", editable = true }
