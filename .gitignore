@@ -5,6 +5,5 @@ __pycache__/
 runs/*
 !runs/.gitkeep
 
-# tau2-bench writes simulation results/trajectories here by default
-# (sierra-research/tau2-bench: data/simulations/<save_to>/results.json)
+# tau2-bench writes simulation results/trajectories here by default.
 data/simulations/
