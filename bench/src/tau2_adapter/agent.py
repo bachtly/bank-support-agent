@@ -1,43 +1,59 @@
 """Verified against sierra-research/tau2-bench @ v2.0.0 (commit 989d3285): base
 class is `tau2.agent.base_agent.HalfDuplexAgent`, requiring `get_init_state`
-and `generate_next_message` (see src/tau2/agent/base/participant.py:29-74).
+and `generate_next_message` (src/tau2/agent/base/participant.py:45-74).
 
-Message/tool conversion isn't implemented yet: doing so without running the
-real tau2 message types would mean guessing at their exact fields.
+tau2 executes tool calls itself and replies with ToolMessage (see
+src/tau2/agent/llm_agent.py: generate() is one model call per turn, tools are
+only schemas). So this adapter does one LangChain chat-model call per turn
+with tools bound as schemas (bank_agent.graph.build_chat_model), not
+`create_agent` from src/bank_agent/graph.py: that helper loops and executes
+tools itself, which would double-execute every tool call tau2 also runs.
 """
 
+from dataclasses import dataclass, field
 from typing import Optional
 
+from langchain_core.messages import AIMessage, BaseMessage, SystemMessage
 from tau2.agent.base_agent import HalfDuplexAgent, ValidAgentInputMessage
 from tau2.data_model.message import AssistantMessage, Message
 from tau2.environment.tool import Tool
 
-from bank_agent.graph import build_agent
+from bank_agent.graph import build_chat_model, render_system_prompt
+
+from .convert import from_ai_message, to_langchain_messages, tool_to_openai_schema
 
 
-class BankLangGraphAgent(HalfDuplexAgent[list]):
+@dataclass
+class BankLangGraphAgentState:
+    messages: list[BaseMessage] = field(default_factory=list)
+
+
+class BankLangGraphAgent(HalfDuplexAgent[BankLangGraphAgentState]):
     def __init__(self, tools: list[Tool], domain_policy: str, **kwargs):
         super().__init__(tools=tools, domain_policy=domain_policy)
-        # TODO: convert tau2 Tool objects into LangChain tools before calling
-        # build_agent; needs the real Tool schema to do without guessing.
-        self._agent = build_agent(tools=[], policy=domain_policy)
+        self._model = build_chat_model(
+            tools=[tool_to_openai_schema(t) for t in tools],
+            model=kwargs.get("llm"),
+        )
 
     def get_init_state(
         self, message_history: Optional[list[Message]] = None
-    ) -> list:
-        # TODO: translate tau2 message_history into build_agent's state shape
-        # (not yet verified against the created agent's state schema).
-        return list(message_history) if message_history else []
+    ) -> BankLangGraphAgentState:
+        messages: list[BaseMessage] = [
+            SystemMessage(content=render_system_prompt(self.domain_policy))
+        ]
+        for message in message_history or []:
+            messages.extend(to_langchain_messages(message))
+        return BankLangGraphAgentState(messages=messages)
 
     def generate_next_message(
-        self, message: ValidAgentInputMessage, state: list
-    ) -> tuple[AssistantMessage, list]:
-        # TODO: convert message to LangChain, invoke self._agent, convert the
-        # response back into an AssistantMessage. Core adapter step, not done.
-        raise NotImplementedError(
-            "generate_next_message: tau2<->LangChain message conversion not"
-            " implemented yet (scaffold only)"
-        )
+        self, message: ValidAgentInputMessage, state: BankLangGraphAgentState
+    ) -> tuple[AssistantMessage, BankLangGraphAgentState]:
+        state.messages.extend(to_langchain_messages(message))
+        response = self._model.invoke(state.messages)
+        assert isinstance(response, AIMessage)
+        state.messages.append(response)
+        return from_ai_message(response), state
 
 
 def create_bank_agent(tools, domain_policy, **kwargs) -> BankLangGraphAgent:
