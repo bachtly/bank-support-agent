@@ -53,6 +53,22 @@ customer talking their way past the identity check, the agent sharing private de
 and the agent making the wrong change.
 [The threat model](docs/threat-model.md) covers these risks and what limits them.
 
+## Run task 004
+
+One task (`task_004`), run against the `bm25` retrieval config:
+
+```bash
+cd bench
+bash scripts/fetch_tau2_data.sh   # fetches tau2's data/ folder once (~860MB, gitignored)
+export ANTHROPIC_API_KEY=...      # for the agent (anthropic:claude-sonnet-5-5 by default)
+export OPENAI_API_KEY=...         # for tau2's user simulator and grading
+uv run bank-bench
+```
+
+This saves the conversation and grading result to
+`bench/.tau2-data/simulations/task_004_bm25/results.json`. Pass any `tau2 run` flag to
+override a default, e.g. `uv run bank-bench --task-ids task_004 task_012`.
+
 ## What comes next
 
 1. Finish one task from start to end.

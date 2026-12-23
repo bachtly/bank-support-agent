@@ -7,3 +7,6 @@ runs/*
 
 # tau2-bench writes simulation results/trajectories here by default.
 data/simulations/
+
+# Fetched by bench/scripts/fetch_tau2_data.sh; TAU2_DATA_DIR points here by default.
+bench/.tau2-data/
