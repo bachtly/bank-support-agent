@@ -12,5 +12,5 @@ uv run bank-bench --split dev10 --agent-llm anthropic:claude-haiku-5-5
 - Any `tau2 run` flag overrides the default, e.g. `--task-ids task_004 task_012`.
 - Results: `$TAU2_DATA_DIR/simulations/<name>_bm25_<timestamp>/results.json`.
 - Tune on `dev`, keep `holdout` untouched until the final score.
-- Agent cost is `null` if litellm has no price for the model. Claude 5.5 prices come
-  from the price list litellm downloads at startup.
+- Agent cost comes from the price list bundled with `genai-prices`. It is `null`
+  for models that list doesn't have.
