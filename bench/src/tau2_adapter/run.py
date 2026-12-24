@@ -1,18 +1,36 @@
-"""One command to run tau2-bench's banking_knowledge task_004 against bank_agent.
-
-Usage: ``bank-bench`` (defaults below), or ``bank-bench <tau2 'run' args>`` to
-override anything (e.g. ``bank-bench --task-ids task_004 task_012``).
-"""
-
+import argparse
+import json
 import os
 import sys
+from datetime import datetime
 from pathlib import Path
 
 _BENCH_DIR = Path(__file__).resolve().parents[2]
 _DEFAULT_DATA_DIR = _BENCH_DIR / ".tau2-data"
+_SPLITS_FILE = _BENCH_DIR / "splits.json"
+_SPLIT_NAMES = ("dev10", "dev", "holdout")
 
 
-def _default_argv() -> list[str]:
+def build_argv(extra: list[str]) -> list[str]:
+    # A leading word is a tau2 subcommand (e.g. `view`): pass it through untouched.
+    if extra and not extra[0].startswith("-") and extra[0] != "run":
+        return extra
+    if extra[:1] == ["run"]:
+        extra = extra[1:]
+
+    parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    parser.add_argument("--split", choices=_SPLIT_NAMES)
+    args, overrides = parser.parse_known_args(extra)
+
+    task_ids = ["task_004"]
+    name = "task_004"
+    if args.split:
+        task_ids = json.loads(_SPLITS_FILE.read_text())[args.split]
+        name = args.split
+
+    # A fresh name per run, so tau2 never stops to ask about resuming.
+    save_to = f"{name}_bm25_{datetime.now():%Y%m%d-%H%M%S}"
+    # argparse keeps the last occurrence, so overrides go after the defaults.
     return [
         "run",
         "--domain",
@@ -24,11 +42,12 @@ def _default_argv() -> list[str]:
         "--retrieval-config",
         "bm25",
         "--task-ids",
-        "task_004",
+        *task_ids,
         "--num-trials",
         "1",
         "--save-to",
-        "task_004_bm25",
+        save_to,
+        *overrides,
     ]
 
 
@@ -38,8 +57,7 @@ def main() -> None:
     from . import register  # noqa: F401 (registers bank_agent before tau2 parses args)
     from tau2.cli import main as tau2_main
 
-    extra = sys.argv[1:]
-    sys.argv = [sys.argv[0], *(extra if extra else _default_argv())]
+    sys.argv = [sys.argv[0], *build_argv(sys.argv[1:])]
     tau2_main()
 
 
