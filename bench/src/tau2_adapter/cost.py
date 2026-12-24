@@ -1,9 +1,7 @@
 from typing import Optional
 
-import litellm
+from genai_prices import Usage, calc_price
 from langchain_core.messages import AIMessage
-
-_TIER_TOKENS = 100_000
 
 
 def usage_and_cost(
@@ -16,31 +14,28 @@ def usage_and_cost(
         "prompt_tokens": usage["input_tokens"],
         "completion_tokens": usage["output_tokens"],
     }
-    rates = litellm.model_cost.get(model.split(":", 1)[-1])
-    if rates is None:
-        return tau2_usage, None
-
-    # Not litellm.cost_per_token: it drops the >100k tier keys (Haiku 5.5).
-    tier = ""
-    if usage["input_tokens"] > _TIER_TOKENS:
-        if "input_cost_per_token_above_100k_tokens" in rates:
-            tier = "_above_100k_tokens"
-
     details = usage.get("input_token_details") or {}
-    cache_read = details.get("cache_read") or 0
-    cache_write = sum(
-        details.get(key) or 0
-        for key in (
-            "cache_creation",
-            "ephemeral_5m_input_tokens",
-            "ephemeral_1h_input_tokens",
+    cache_write_1h = details.get("ephemeral_1h_input_tokens") or 0
+    # langchain-anthropic zeroes cache_creation when it reports the per-TTL keys.
+    cache_write = (
+        (details.get("cache_creation") or 0)
+        + (details.get("ephemeral_5m_input_tokens") or 0)
+        + cache_write_1h
+    )
+    provider_id, _, model_ref = model.rpartition(":")
+    try:
+        price = calc_price(
+            # Like LangChain's, input_tokens here includes the cached tokens.
+            Usage(
+                input_tokens=usage["input_tokens"],
+                output_tokens=usage["output_tokens"],
+                cache_read_tokens=details.get("cache_read") or 0,
+                cache_write_tokens=cache_write,
+                cache_write_1h_tokens=cache_write_1h,
+            ),
+            model_ref=model_ref,
+            provider_id=provider_id or None,
         )
-    )
-    uncached = usage["input_tokens"] - cache_read - cache_write
-    cost = (
-        uncached * rates["input_cost_per_token" + tier]
-        + cache_read * rates.get("cache_read_input_token_cost" + tier, 0)
-        + cache_write * rates.get("cache_creation_input_token_cost" + tier, 0)
-        + usage["output_tokens"] * rates["output_cost_per_token" + tier]
-    )
-    return tau2_usage, cost
+    except LookupError:
+        return tau2_usage, None
+    return tau2_usage, float(price.total_price)
