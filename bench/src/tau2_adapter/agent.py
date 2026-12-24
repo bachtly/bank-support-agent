@@ -18,9 +18,11 @@ from tau2.agent.base_agent import HalfDuplexAgent, ValidAgentInputMessage
 from tau2.data_model.message import AssistantMessage, Message
 from tau2.environment.tool import Tool
 
+from bank_agent.context import get_context
 from bank_agent.graph import build_chat_model, render_system_prompt
 
 from .convert import from_ai_message, to_langchain_messages, tool_to_openai_schema
+from .cost import usage_and_cost
 
 
 @dataclass
@@ -31,9 +33,10 @@ class BankLangGraphAgentState:
 class BankLangGraphAgent(HalfDuplexAgent[BankLangGraphAgentState]):
     def __init__(self, tools: list[Tool], domain_policy: str, **kwargs):
         super().__init__(tools=tools, domain_policy=domain_policy)
+        self._model_name = kwargs.get("llm") or get_context().model
         self._model = build_chat_model(
             tools=[tool_to_openai_schema(t) for t in tools],
-            model=kwargs.get("llm"),
+            model=self._model_name,
         )
 
     def get_init_state(
@@ -53,7 +56,9 @@ class BankLangGraphAgent(HalfDuplexAgent[BankLangGraphAgentState]):
         response = self._model.invoke(state.messages)
         assert isinstance(response, AIMessage)
         state.messages.append(response)
-        return from_ai_message(response), state
+        reply = from_ai_message(response)
+        reply.usage, reply.cost = usage_and_cost(response, self._model_name)
+        return reply, state
 
 
 def create_bank_agent(tools, domain_policy, **kwargs) -> BankLangGraphAgent:
