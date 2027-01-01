@@ -30,7 +30,7 @@ root_package = "bank_agent"
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
-name = "bank_agent must not depend on the benchmark"
+name = "bank_agent must not depend on the benchmark, a bank or the demo"
 type = "forbidden"
 source_modules = ["bank_agent"]
-forbidden_modules = ["tau2", "bench"]
+forbidden_modules = ["tau2", "bench", "tau2_bank", "demo_api"]
